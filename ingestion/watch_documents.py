@@ -55,24 +55,42 @@ def main():
     # Get configuration from environment
     qdrant_host = os.getenv("QDRANT_HOST", "qdrant")
     qdrant_port = int(os.getenv("QDRANT_PORT", "6333"))
-    openai_api_key = os.getenv("OPENAI_API_KEY")
     collection_name = os.getenv("COLLECTION_NAME", "documents")
-    embedding_model = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
     watch_directory = os.getenv("WATCH_DIRECTORY", "/documents")
+    use_local_llm = os.getenv("USE_LOCAL_LLM", "false").lower() == "true"
 
-    if not openai_api_key:
-        logger.error("OPENAI_API_KEY environment variable is required")
-        return
-
-    # Initialize processor
+    # Initialize processor based on configuration
     logger.info("Initializing document processor...")
-    processor = DocumentProcessor(
-        qdrant_host=qdrant_host,
-        qdrant_port=qdrant_port,
-        openai_api_key=openai_api_key,
-        collection_name=collection_name,
-        embedding_model=embedding_model
-    )
+    if use_local_llm:
+        from document_processor_local import DocumentProcessorLocal
+
+        ollama_host = os.getenv("OLLAMA_HOST", "http://ollama:11434")
+        embedding_model = os.getenv("EMBEDDING_MODEL", "nomic-embed-text:latest")
+
+        processor = DocumentProcessorLocal(
+            qdrant_host=qdrant_host,
+            qdrant_port=qdrant_port,
+            ollama_host=ollama_host,
+            collection_name=collection_name,
+            embedding_model=embedding_model
+        )
+        logger.info("✓ Using local LLM (Ollama) for embeddings")
+    else:
+        openai_api_key = os.getenv("OPENAI_API_KEY")
+        if not openai_api_key:
+            logger.error("OPENAI_API_KEY environment variable is required when USE_LOCAL_LLM is not set to true")
+            return
+
+        embedding_model = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
+
+        processor = DocumentProcessor(
+            qdrant_host=qdrant_host,
+            qdrant_port=qdrant_port,
+            openai_api_key=openai_api_key,
+            collection_name=collection_name,
+            embedding_model=embedding_model
+        )
+        logger.info("✓ Using OpenAI API for embeddings")
 
     # Process existing documents
     logger.info(f"Processing existing documents in {watch_directory}...")

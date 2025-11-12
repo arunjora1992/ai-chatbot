@@ -5,7 +5,6 @@ from typing import List, Optional
 import os
 import shutil
 from pathlib import Path
-from rag_engine import RAGEngine
 
 app = FastAPI(title="AI Chatbot API", version="1.0.0")
 
@@ -18,15 +17,35 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize RAG engine
-rag_engine = RAGEngine(
-    qdrant_host=os.getenv("QDRANT_HOST", "qdrant"),
-    qdrant_port=int(os.getenv("QDRANT_PORT", "6333")),
-    openai_api_key=os.getenv("OPENAI_API_KEY"),
-    collection_name=os.getenv("COLLECTION_NAME", "documents"),
-    embedding_model=os.getenv("EMBEDDING_MODEL", "text-embedding-3-small"),
-    llm_model=os.getenv("LLM_MODEL", "gpt-4o-mini")
-)
+# Initialize RAG engine based on configuration
+USE_LOCAL_LLM = os.getenv("USE_LOCAL_LLM", "false").lower() == "true"
+
+if USE_LOCAL_LLM:
+    from rag_engine_local import RAGEngineLocal
+    rag_engine = RAGEngineLocal(
+        qdrant_host=os.getenv("QDRANT_HOST", "qdrant"),
+        qdrant_port=int(os.getenv("QDRANT_PORT", "6333")),
+        ollama_host=os.getenv("OLLAMA_HOST", "http://ollama:11434"),
+        collection_name=os.getenv("COLLECTION_NAME", "documents"),
+        embedding_model=os.getenv("EMBEDDING_MODEL", "nomic-embed-text:latest"),
+        llm_model=os.getenv("LLM_MODEL", "llama3.2:latest")
+    )
+    print("✓ Using local LLM (Ollama)")
+else:
+    from rag_engine import RAGEngine
+    openai_api_key = os.getenv("OPENAI_API_KEY")
+    if not openai_api_key:
+        raise ValueError("OPENAI_API_KEY environment variable is required when USE_LOCAL_LLM is not set to true")
+
+    rag_engine = RAGEngine(
+        qdrant_host=os.getenv("QDRANT_HOST", "qdrant"),
+        qdrant_port=int(os.getenv("QDRANT_PORT", "6333")),
+        openai_api_key=openai_api_key,
+        collection_name=os.getenv("COLLECTION_NAME", "documents"),
+        embedding_model=os.getenv("EMBEDDING_MODEL", "text-embedding-3-small"),
+        llm_model=os.getenv("LLM_MODEL", "gpt-4o-mini")
+    )
+    print("✓ Using OpenAI API")
 
 
 class ChatMessage(BaseModel):
@@ -157,14 +176,24 @@ async def upload_file(file: UploadFile = File(...)):
 
         # Process the document using RAG engine
         from document_processor import DocumentProcessor
+        from document_processor_local import DocumentProcessorLocal
 
-        processor = DocumentProcessor(
-            qdrant_host=os.getenv("QDRANT_HOST", "qdrant"),
-            qdrant_port=int(os.getenv("QDRANT_PORT", "6333")),
-            openai_api_key=os.getenv("OPENAI_API_KEY"),
-            collection_name=os.getenv("COLLECTION_NAME", "documents"),
-            embedding_model=os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
-        )
+        if USE_LOCAL_LLM:
+            processor = DocumentProcessorLocal(
+                qdrant_host=os.getenv("QDRANT_HOST", "qdrant"),
+                qdrant_port=int(os.getenv("QDRANT_PORT", "6333")),
+                ollama_host=os.getenv("OLLAMA_HOST", "http://ollama:11434"),
+                collection_name=os.getenv("COLLECTION_NAME", "documents"),
+                embedding_model=os.getenv("EMBEDDING_MODEL", "nomic-embed-text:latest")
+            )
+        else:
+            processor = DocumentProcessor(
+                qdrant_host=os.getenv("QDRANT_HOST", "qdrant"),
+                qdrant_port=int(os.getenv("QDRANT_PORT", "6333")),
+                openai_api_key=os.getenv("OPENAI_API_KEY"),
+                collection_name=os.getenv("COLLECTION_NAME", "documents"),
+                embedding_model=os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
+            )
 
         chunk_count = processor.process_document(str(file_path))
 
