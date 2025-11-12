@@ -393,3 +393,86 @@ For issues and questions:
 ---
 
 **Made with ❤️ for the AI community**
+
+## 🔧 Troubleshooting Network/Upload Errors
+
+### Quick Diagnosis
+
+If you're getting network errors when uploading files:
+
+```bash
+# Run the diagnostic script
+./diagnose.sh
+```
+
+### Quick Fix
+
+```bash
+# Automated fix for common issues
+./fix-network-error.sh
+```
+
+### Manual Steps
+
+1. **Check if services are running:**
+```bash
+docker-compose ps
+# All should show "Up"
+```
+
+2. **Test backend directly:**
+```bash
+curl http://localhost:8000/health
+# Should return: {"status":"healthy",...}
+```
+
+3. **Test upload from command line:**
+```bash
+echo "test" > test.txt
+curl -X POST http://localhost:8000/upload -F "file=@test.txt"
+# Should return success message
+```
+
+4. **Check browser console:**
+- Open DevTools (F12) → Console
+- Look for the exact error message
+- Common issues:
+  - "Failed to fetch" = Backend not running
+  - "Network Error" = Connection blocked
+  - CORS error = Configuration issue
+
+5. **View logs:**
+```bash
+docker-compose logs -f backend
+# Look for errors when uploading
+```
+
+### Common Solutions
+
+**Backend not responding:**
+```bash
+docker-compose restart backend
+```
+
+**Upload endpoint not working:**
+```bash
+# Rebuild and restart
+docker-compose down
+docker-compose up -d --build
+```
+
+**File size too large:**
+- Default limit is based on Docker settings
+- Try with smaller files first (<10MB)
+
+**Port 8000 already in use:**
+```bash
+# Find what's using port 8000
+lsof -i :8000
+
+# Kill the process or change port in docker-compose.yml
+```
+
+For detailed troubleshooting, see **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)**
+
+---
